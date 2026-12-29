@@ -1,0 +1,26 @@
+# Sensitive login credentials (NEVER commit!)
+bin/cookies.json
+bin/*.json
+*cookie*
+*token*
+*.env
+
+# Large third-party precompiled binaries (download from official releases)
+bin/*.exe
+bin/*.zip
+bin/*.tar.gz
+
+# Local scraped study notes, OCR dumps, and personal handouts
+inbox/*
+
+# Keep empty folder structure
+!bin/.gitkeep
+!inbox/.gitkeep
+
+# Temporary files & caches
+*.tmp.*
+*.log
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
