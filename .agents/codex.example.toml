@@ -1,0 +1,11 @@
+# 手动合并到受信任项目的 .codex/config.toml。不要覆盖已有配置。
+[mcp_servers.chrome-devtools]
+command = "npx.cmd"
+args = ["-y", "chrome-devtools-mcp@1.17.0", "--browser-url=http://127.0.0.1:9222", "--no-usage-statistics", "--no-performance-crux"]
+enabled_tools = ["list_pages", "new_page", "navigate_page", "take_snapshot"]
+
+[mcp_servers.xiaohongshu]
+url = "http://127.0.0.1:18060/mcp"
+enabled_tools = ["check_login_status", "search_feeds", "get_feed_detail"]
+# 服务端启用 AUTH_TOKEN 时取消下一行注释，客户端进程需从环境获取同一值。
+# bearer_token_env_var = "AUTH_TOKEN"

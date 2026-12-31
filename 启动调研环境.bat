@@ -1,13 +1,20 @@
 @echo off
-set "CHROME_EXE=C:\Program Files\Google\Chrome\Application\chrome.exe"
-if not exist "%CHROME_EXE%" set "CHROME_EXE=C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"
-
-if not exist "%CHROME_EXE%" (
-    echo [ERROR] Chrome not found.
-    pause
+setlocal DisableDelayedExpansion
+set "RUNNER=%~dp0scripts\environment.py"
+where uv.exe >nul 2>nul
+if errorlevel 1 (
+    echo [ERROR] uv not found. See README.md.
     exit /b 1
 )
+if /i "%~1"=="--check" goto check
+uv run --quiet --offline --no-python-downloads --python 3.12 python "%RUNNER%" --start
+if errorlevel 1 (
+    echo [ERROR] Check uv, Python 3.12, Chrome, bin and ports. See README.md.
+    if "%~1"=="" pause
+    exit /b 1
+)
+exit /b 0
 
-set "ROD_BROWSER_BIN=%CHROME_EXE%"
-start "" "%CHROME_EXE%" --remote-debugging-port=9222 --user-data-dir="C:\Users\Public\StudyAgent_ChromeProfile"
-start "XHS-MCP" /D "%~dp0bin" cmd /k xiaohongshu-mcp-windows-amd64.exe
+:check
+uv run --quiet --offline --no-python-downloads --python 3.12 python "%RUNNER%"
+exit /b %errorlevel%

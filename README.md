@@ -1,143 +1,84 @@
-# StudyAgent｜B站 + 小红书复习资料调研系统
+# StudyAgent
 
-一套面向大学生期末复习、考证与校招面试的 **低成本、全本地化 AI 资料调研与题库整理工作流**（Windows 开箱即用）。
+面向期末复习、考证和个人调研的 Windows Agent 工作流。B 站和小红书先返回候选列表，用户选定编号后才读取详情，字幕与图片 OCR 直接落成 Markdown。搜索与平台取材依赖网络，OCR、已有资料分析和历史 HTML 刷题可在本机离线运行。
 
-只需对 AI Agent 说一句 **`开始调研：[主题]`**，即可完成：
-**自动粗筛去广 → 人工拍板筛选 → 字幕定向落盘 + 本地免费 OCR + 评论勘误采集 → 整理速成手册 / 离线互动刷题网页**。
+**当前范围**　[调研技能](.agents/skills/study-research/SKILL.md) 由 Codex 与 Antigravity 共用。确认关卡靠 Agent 执行。已有案例验证过从选材到刷题的流程，仓库尚无统一采集器、自动恢复数据库或通用出题器。
 
----
+## 从干净的 Windows 环境开始
 
-## 为什么做这个方案？
+以下命令在项目根目录运行。支持 Windows PowerShell 5.1 与 PowerShell 7。已有部署先跑诊断，跳过已满足的安装步骤。
 
-| 常见痛点 | StudyAgent 的解法 |
-| :--- | :--- |
-| B站/小红书搜索结果广告、卖课引流太多 | **两阶段工作流**：先抓元数据按信噪比（藏赞比 / 收藏榜）排序并**强制暂停等人拍板**，绝不盲目全量抓取 |
-| 万字视频字幕直接塞进对话窗口，疯狂烧 Token | `bilibili-subtitle-fetch` **命令行直接重定向落盘**为 `.md`，不往聊天框刷屏 |
-| 小红书干货与题库大多藏在图片里，调云端视觉 API 费钱 | `uv` 隔离运行 **`RapidOCR` 本地免费 OCR**（自动补齐防盗链 `Referer` 并清理临时图片） |
-| 网上题库错漏多、主号高频操作有风险 | 独立小号调试版 Chrome（9222 端口）隔离风险；同步抓取**置顶与高赞评论勘误** |
-| 刷题没有即时反馈、手机不便看 | 配合 Agent 可进一步生成**单文件离线互动刷题 HTML**（答对给拓展、答错红绿指引、自带错题本） |
+1. 安装 [uv](https://docs.astral.sh/uv/)、[Node.js LTS](https://nodejs.org/)（含 npx）和 [Chrome](https://www.google.com/chrome/)。重开终端，确保 `uv` 和 `uv tool dir --bin` 指向的工具目录在 PATH。
+2. 准备 Python 与工具。首次需要网络，依赖版本取自本机已跑通的 Windows x64 环境。OCR 1.4.4 排除 Python 3.13，字幕 0.3.4 的 3.13 是沿用已验证环境。
 
----
-
-## 工作流架构
-
-```mermaid
-flowchart LR
-    U["用户指令: 开始调研：[主题]"] --> S1["阶段一：只粗筛、不精读"]
-    S1 --> B1["B站 (chrome-devtools MCP: 9222)"]
-    S1 --> X1["小红书 (xiaohongshu MCP: 18060)"]
-    B1 & X1 --> T["按信噪比排序 & 去广告输出候选表"]
-    T --> H["强制人工暂停：用户拍板保留编号"]
-    H --> S2["阶段二：定向精读与落盘"]
-    S2 --> B2["bilibili-subtitle-fetch 重定向字幕 + 热评勘误"]
-    S2 --> X2["正文 + 热评 + 本地 RapidOCR 配图识别"]
-    B2 & X2 --> OUT["inbox/YYYYMMDD_主题/*.md"]
-    OUT --> END["拖入 NotebookLM / 生成离线刷题网页"]
-```
-
----
-
-## 目录结构
-
-```text
-StudyAgent/
-├── 启动调研环境.bat                    # 一键启动独立调试 Chrome (9222) 与小红书 MCP (18060)
-├── .agents/
-│   ├── mcp_config.json                 # MCP 服务配置示例（chrome-devtools & xiaohongshu）
-│   └── skills/
-│       └── study-research/
-│           └── SKILL.md                # 核心两阶段调研技能规则
-├── scripts/
-│   └── ocr_images.py                   # 本地免费 RapidOCR 图片文字识别脚本（uv 隔离运行）
-├── bin/                                # 存放 xiaohongshu-mcp 预编译 exe 与本地 cookies.json（已忽略上传）
-└── inbox/                              # 每次调研落盘的 Markdown 资料与刷题成果（已忽略上传）
-```
-
----
-
-## 快速开始（Windows）
-
-### 1. 准备基础环境
-- 安装 [Node.js LTS](https://nodejs.org/)（含 `npx`）与 [Google Chrome](https://www.google.com/chrome/)
-- 安装 [uv](https://docs.astral.sh/uv/)（PowerShell）：
-  ```powershell
-  irm https://astral.sh/uv/install.ps1 | iex
-  ```
-- 安装 B 站字幕工具：
-  ```powershell
-  uv tool install --python 3.13 bilibili-subtitle-fetch
-  ```
-- 预缓存本地 OCR 依赖（不污染系统 Python）：
-  ```powershell
-  uv run --python 3.12 --with rapidocr-onnxruntime --with requests scripts/ocr_images.py --help
-  ```
-
-### 2. 下载小红书 MCP Windows 预编译程序
-前往 [`xpzouying/xiaohongshu-mcp` Releases](https://github.com/xpzouying/xiaohongshu-mcp/releases/latest)，下载以下两个文件放入 `bin\` 目录：
-- `xiaohongshu-login-windows-amd64.exe`
-- `xiaohongshu-mcp-windows-amd64.exe`
-
-首次使用前，在 `bin\` 目录直接运行登录程序扫码登录（v2.8.0 不支持 `-bin` 参数，启动脚本已通过 `ROD_BROWSER_BIN` 环境变量指定 Chrome 路径）：
 ```powershell
-cd bin
-.\xiaohongshu-login-windows-amd64.exe
+uv python install 3.12 3.13
+uv tool install --python 3.13 bilibili-subtitle-fetch==0.3.4
+uv run --python 3.12 --with-requirements requirements-ocr.txt python -c "import requests, rapidocr_onnxruntime"
 ```
 
-### 3. 配置 MCP 连接
-将 `.agents/mcp_config.json` 中的 `mcpServers` 同步到你的 AI 客户端 MCP 配置文件中（例如 Antigravity 全局配置 `~/.gemini/config/mcp_config.json`）：
-```json
-{
-  "mcpServers": {
-    "chrome-devtools": {
-      "command": "npx.cmd",
-      "args": [
-        "-y",
-        "chrome-devtools-mcp@latest",
-        "--browser-url=http://127.0.0.1:9222"
-      ]
-    },
-    "xiaohongshu": {
-      "serverUrl": "http://127.0.0.1:18060/mcp"
-    }
-  }
-}
+3. 从 [小红书 MCP v2.8.0 发布页](https://github.com/xpzouying/xiaohongshu-mcp/releases/tag/v2.8.0) 获取 Windows amd64 构建，核验下载来源后将 `xiaohongshu-login-windows-amd64.exe` 和 `xiaohongshu-mcp-windows-amd64.exe` 放入 `bin\`。服务另有浏览器缓存，首次准备可能联网。不要传 `-bin`。
+4. 运行只读诊断，不会启动浏览器、安装依赖、读取凭据值或验证账号。
+
+```powershell
+.\启动调研环境.bat --check
+# 若 uv 未就绪，也可用本机 Python 3.12+ 单独排查
+python scripts/environment.py
 ```
 
-### 4. 启动并开始调研
-1. 双击根目录 **`启动调研环境.bat`**（会自动开启 `9222` 独立小号 Chrome 窗口与 `18060` 小红书 MCP 服务；建议在调试 Chrome 中登录一个 B 站小号）。
-2. 重载/确认 MCP 连接后，在支持 `.agents/skills/` 的对话窗口发送：
-   ```text
-   开始调研：[你要复习的主题]
-   ```
-3. 查看《候选粗筛清单》并回复你要保留的编号，AI 就会自动完成精读落盘到 `inbox\<日期>_<主题>\`。
+`可用` 只针对显示的检查项。`缺失` 或 `异常` 使诊断返回 1，只有可用或未验证时返回 0。启动前端口未监听是正常的。文件存在不代表已登录。只使用离线 OCR 时无需启动平台服务。
 
----
+## 各账号独立初始化
 
-## 核心脚本单独用法
+仅由账号持有人在可信终端操作。不要在录屏、共享终端、命令参数、仓库或对话里暴露登录信息。工具初始化可能覆盖已有设置。
 
-- **拉取 B 站纯文本字幕（不走 ASR、不写剪贴板）**：
-  ```powershell
-  bilibili-subtitle-fetch fetch "<视频链接或BV号>" --no-asr --output-format text --no-clipboard
-  ```
-- **批量识别图片 URL 或本地目录文字并导出 Markdown**：
-  ```powershell
-  uv run --python 3.12 --with rapidocr-onnxruntime --with requests scripts/ocr_images.py --urls "<url1>" "<url2>" -o output.md
-  uv run --python 3.12 --with rapidocr-onnxruntime --with requests scripts/ocr_images.py --dir "<本地图片目录>" -o output.md
-  ```
+- 调试 Chrome 使用原目录 `C:\Users\Public\StudyAgent_ChromeProfile`。启动后按需手动登录 B 站。此目录可能被本机其他用户访问，请核查 Windows 权限，脚本不迁移、不重置。
+- 字幕工具不共享 Chrome 登录。首次在私人终端执行 `bilibili-subtitle-fetch init`，按提示录入本人授权的登录信息。输入可能可见，工具保存至 `%APPDATA%\bilibili-subtitle-fetch\config.toml`。自动刷新需要额外字段，失效时由本人检查或重新初始化。
+- 小红书使用自己的登录程序。在项目目录执行下列命令，按需扫码。保留 `bin` 下的本地登录文件，不上传。服务的 HTTP 认证独立于平台登录。
 
----
+```powershell
+Push-Location .\bin
+try { .\xiaohongshu-login-windows-amd64.exe } finally { Pop-Location }
+```
 
-## 隐私与安全说明
+## 服务与 MCP
 
-- **切勿提交敏感文件**：`.gitignore` 已默认排除 `bin/cookies.json`、`bin/*.exe` 以及 `inbox/` 下的本地抓取文件。
-- **账号隔离**：调试 Chrome 使用独立配置目录 `C:\Users\Public\StudyAgent_ChromeProfile`，与日常主浏览器完全隔离。
-- **合规提醒**：本项目仅提供个人学习工作流与脚本框架，请合理控制采集频率，尊重平台规则与原创作者权益，切勿将抓取的第三方资料用于商业传播。
+双击 `启动调研环境.bat` 或在 PowerShell 运行 `.\启动调研环境.bat`。它检查端口进程、浏览器配置和服务响应，复用已就绪实例。Chrome 用 9222，小红书进程在 bin 中后台运行，显式绑定 `127.0.0.1:18060`。启动器向服务传递 `ROD_BROWSER_BIN`，不能保证服务使用系统 Chrome。找不到 Chrome 时设置进程环境变量 `STUDYAGENT_CHROME` 为其绝对路径。用完关闭独立浏览器，按进程路径核实后在任务管理器退出对应小红书服务。
 
----
+- **Antigravity** 保留 [.agents/mcp_config.json](.agents/mcp_config.json)。若未自动加载，只合并所需的 mcpServers 项至客户端认可的配置，保留原项。旧模板仍用 `@latest`，复现实验建议在自己的配置中用下面 Codex 示例中的固定版本与关闭统计参数。
+- **Codex** 可在受信任项目中按需将 [.agents/codex.example.toml](.agents/codex.example.toml) 的表合并至 `.codex/config.toml`。示例仅开放 Chrome 列页、开页、导航、快照，以及小红书登录检查、搜索、详情。重载客户端后分别检查工具列表。首次 npx 拉包需要网络。没有自动修改任何全局配置。
+- 回环地址仍能被同机软件访问。小红书默认开放写工具，推荐服务端通过受保护的进程环境设置 `AUTH_TOKEN`，同时在支持 Bearer 的客户端启用示例注释项并单独注入相同值。不可将值写入 TOML 或命令行。旧 Antigravity 模板不附认证头，启用前先确认客户端支持。客户端白名单不会限制其他客户端。仅在可信机器上运行。
 
-## 致谢与依赖
+发送 **开始调研：[主题]**。查看候选表后回复明确编号。历史命名 `inbox/YYYYMMDD_主题/`，同日重名使用新后缀。评论只按已见样本报告。对外上传资料需另行授权。
 
-- [`xpzouying/xiaohongshu-mcp`](https://github.com/xpzouying/xiaohongshu-mcp)
-- [`bilibili-subtitle-fetch`](https://pypi.org/project/bilibili-subtitle-fetch/)
-- [`RapidOCR` (`rapidocr-onnxruntime`)](https://github.com/RapidAI/RapidOCR)
-- [`uv`](https://github.com/astral-sh/uv)
+## 独立命令
+
+只对已确认的来源运行。将示例占位文字和输出改为新路径。字幕封装保留时间戳、禁用 ASR 与剪贴板，已有文件拒绝覆盖。第三方原命令仍支持 `fetch` 与 `--output-format text`，纯文本会丢失时间信息。
+
+```powershell
+uv run --offline --python 3.12 python scripts/fetch_subtitle.py "完整视频链接或BV号" -o "inbox\本次任务\bili_B1.md"
+uv run --python 3.12 --with-requirements requirements-ocr.txt scripts/ocr_images.py --dir "本地图片目录" -o "inbox\本次任务\ocr.md" --json-output "inbox\本次任务\ocr.json"
+```
+
+字幕返回 0 表示取得文本，1 表示未取得或请求失败，2 表示调用或输出异常。分 P 使用含 `?p=2` 等参数的完整视频链接，先核对分 P 存在。不要把未取得字幕直接判为没有字幕。
+
+OCR 继续支持位置参数、`--urls`、`--urls-file`（UTF-8，每行一个或 JSON 字符串数组）、`--dir`、`--referer`、`--timeout` 和 `--append`。旧的 `uv run --python 3.12 --with rapidocr-onnxruntime --with requests scripts/ocr_images.py ...` 仍可用，但会浮动解析版本。离线运行在 `uv run` 后加 `--offline`。默认覆盖指定输出，请始终使用新文件。
+
+| OCR 退出码 | 含义 |
+|---|---|
+| 0 | 每项都识别出非空文字 |
+| 3 | 部分有文字，另有失败或空白，保留可用内容 |
+| 1 | 全部失败或空白，检查逐图记录 |
+| 2 | 缺参数、输入清单异常、无输入、依赖初始化或写入失败 |
+
+原版全部失败仍为 0。新 JSON 的 `runs[].images[]` 记录批次内序号、来源、状态、内容 SHA-256、重复指向、错误及行文字、置信度和四点框。签名 URL 按完整字符串做摘要，结合输入顺序和本地受保护清单回查。追加时每批从 1 重新编号。框坐标不等同阅读顺序，公式、上下标、表格和多栏需复核。
+
+## 排障与维护
+
+- 诊断报端口冲突时检查旧进程和配置目录。原服务若监听所有网卡，需本人核实并正常退出后再启动。脚本不会强杀。首次启动超时可在浏览器缓存准备完成后复查。更新 uv 或工具后若缺包，先复查固定清单和 Python 版本。
+- MCP 拒绝连接时先检查端口，再查客户端是否加载配置、认证是否匹配。小红书服务健康、浏览器登录、字幕凭据各自独立。401/403 或平台验证应暂停对应访问。图片下载仅接受公开 HTTP(S)，不继承环境代理和自动凭据，单图上限 32 MiB。超时及部分 5xx 最多尝试三次。
+- PowerShell 5.1 避免 `>` 重定向字幕，使用封装直接写 UTF-8。管道显示乱码时设置 `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)`，读取文件显式指定 `-Encoding UTF8`。
+
+[测试与毛概回归](docs/TESTING.md) · [独立审计](docs/AUDIT.md) · [架构](docs/ARCHITECTURE.md#5-第一阶段现状2026-12-31) · [已知问题](docs/KNOWN_ISSUES.md#6-第一轮复核更新2026-12-31) · [路线图](ROADMAP.md) · [变更](CHANGELOG.md)
+
+第三方组件包括 [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp)、[字幕工具](https://pypi.org/project/bilibili-subtitle-fetch/)、[RapidOCR](https://github.com/RapidAI/RapidOCR) 与 [小红书 MCP](https://github.com/xpzouying/xiaohongshu-mcp)。尊重平台条款和原作者权益。
